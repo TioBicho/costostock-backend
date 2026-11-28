@@ -107,4 +107,18 @@ La app (rama con la conexión a este servicio) ya trae Retrofit configurado. Sol
 - Rate limiting en `/login` y `/register` contra fuerza bruta.
 - Validar formato de RUT y de los campos de la ficha.
 - Limpieza periódica de refresh tokens expirados.
-- Tests (el hashing, la rotación y la detección de reutilización son fáciles de cubrir).
+
+## Pruebas
+
+En IntelliJ: panel **Gradle → ms-auth → Tasks → verification → test** (o clic derecho en `ms-auth/src/test/kotlin` → *Run 'Tests in kotlin'*).
+La tarea `test` también genera el reporte de cobertura en `ms-auth/build/reports/jacoco/test/html/index.html`.
+
+| Archivo | Tipo | Qué cubre |
+|---|---|---|
+| `TokenServiceTest` | Unitaria (sin Spring) | Validación de la clave, JWE crear/parsear, token expirado / alterado / otra clave / emisor o rol inválido, refresh aleatorio, SHA-256 |
+| `AuthServiceTest` | Unitaria (MockK) | Registro, login, refresh (rotación, reutilización, expirado), logout, `me`, cambio de clave y acciones de admin, con repositorios mockeados |
+| `DtoValidationTest` | Unitaria | Anotaciones de validación de los DTOs (límites de `password`, cascada en `ficha`, etc.) |
+| `ConfigTest` | Unitaria | `AdminSeeder`, valores por defecto de `AuthProperties`, BCrypt |
+| `ApiExceptionHandlerTest` | Unitaria | Mapeo de excepciones a 400 / 409 / status propio |
+| `AuthFlowTest` | Integración (MockMvc + H2) | Flujos felices de extremo a extremo, edición de perfil y reglas de admin |
+| `AuthEdgeCasesTest` | Integración (MockMvc + H2) | Validaciones 400, headers inválidos, refresh expirado, logout, rechazo de cuentas, reglas de admin |
