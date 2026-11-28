@@ -1,0 +1,13 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="ms-voucher" type="JetRunConfigurationType">
+    <option name="MAIN_CLASS_NAME" value="cl.costostock.voucher.VoucherServiceApplicationKt" />
+    <module name="ms-voucher.main" />
+    <envs>
+      <env name="SPRING_PROFILES_ACTIVE" value="dev" />
+    </envs>
+    <shortenClasspath name="NONE" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

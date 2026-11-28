@@ -1,0 +1,19 @@
+server:
+  port: ${SERVER_PORT:8084}
+
+spring:
+  application:
+    name: ms-voucher
+  datasource:
+    url: ${DB_URL:jdbc:h2:file:./data/voucherdb}
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+voucher:
+  auth-base-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+  allow-demo-account: false
+  timezone: ${VOUCHER_TIMEZONE:America/Santiago}

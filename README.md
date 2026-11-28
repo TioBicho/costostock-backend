@@ -1,112 +1,88 @@
-# auth-service — Login y registro (Costo Stock)
+# costostock-backend: microservicios de Costo Stock
 
-Microservicio REST en Kotlin + Spring Boot 3 que reemplaza el `UserRepository` en memoria de la app Android.
+Backend de la app **Costo Stock**. Cada carpeta `ms-*` es un microservicio independiente, hecho en Kotlin + Spring Boot 3. Cada uno tiene su propio puerto y su propia base de datos.
 
-## Diseño del token
-
-| Token | Qué es | Vida | Dónde se guarda |
+| Microservicio | Puerto | Qué hace | Quién puede usarlo |
 |---|---|---|---|
-| **Access token** | JWE (AES-256-GCM): el contenido va **cifrado y autenticado** | 15 min | Solo en el cliente |
-| **Refresh token** | Valor aleatorio opaco de 256 bits | 7 días | Solo su hash SHA-256 en BD |
+| [`ms-auth`](ms-auth) | 8081 | Registro, login y **TOKEN**; perfil; aprobación de vendedores | Público (login/registro); con token (perfil); ADMINISTRADOR (solicitudes) |
+| [`ms-productos`](ms-productos) | 8082 | **CRUD de productos** | Solo **VENDEDOR** o **ADMINISTRADOR** (CLIENTE → 403) |
+| [`ms-usuarios`](ms-usuarios) | 8083 | **Direcciones y preferencias** de cada usuario | Cualquier cuenta con sesión; cada una solo ve y edita lo suyo |
+| [`ms-voucher`](ms-voucher) | 8084 | **Comprobantes de compra** (voucher): emisión y consulta | Cuenta con sesión; cada una solo ve sus vouchers (cuenta demo solo con perfil `dev`) |
 
-**"Modificar" el token, de forma segura.** El cliente no puede alterarlo (si cambia un solo byte, el descifrado falla),
-pero el *servidor* sí puede actualizarlo cuando cambian las cosas:
+```text
+costostock-backend/
+├── settings.gradle.kts      ← junta los microservicios para abrirlos juntos en IntelliJ
+├── .run/                    ← configuraciones de ejecución "ms-auth", "ms-productos", "ms-usuarios" y "ms-voucher"
+├── ms-auth/                 ← login y registro (Vicente)
+│   ├── build.gradle.kts
+│   ├── requests.http
+│   └── src/...
+├── ms-productos/            ← CRUD de productos
+│   ├── build.gradle.kts
+│   ├── requests.http
+│   └── src/...
+├── ms-usuarios/             ← direcciones y preferencias de cada usuario
+│   ├── build.gradle.kts
+│   ├── requests.http
+│   └── src/...
+└── ms-voucher/              ← emisión y consulta de comprobantes de compra
+    ├── build.gradle.kts
+    ├── requests.http
+    └── src/...
+```
 
-- `POST /api/auth/refresh` rota el refresh token y emite un access token nuevo con los datos actuales (rol, estado).
-  Así, si un admin aprueba a un vendedor o cambia un rol, el siguiente refresh ya lo refleja.
-- `tokenVersion` en la BD invalida de golpe todos los access tokens de un usuario (cambio de contraseña, cuenta rechazada).
-- Si se reutiliza un refresh token ya usado, se asume robo y se cierran todas las sesiones.
-- Duración y clave se configuran por variables de entorno.
+## Cómo funciona el token entre microservicios
+
+```text
+App ──login──► ms-auth (8081) ──► entrega accessToken (cifrado con AUTH_TOKEN_KEY)
+ │
+ └─ Authorization: Bearer <token> ──► ms-productos (8082)
+                                        └─ lo descifra con la MISMA clave, lee el rol
+                                           y deja entrar solo a VENDEDOR / ADMINISTRADOR
+```
+
+Todos los microservicios comparten la clave `AUTH_TOKEN_KEY`. En el perfil de desarrollo ya traen la misma, así que **no hay que configurar nada para probar en el PC**.
 
 ## Ejecutar en IntelliJ IDEA
 
-Requisitos: IntelliJ IDEA (Community o Ultimate) y conexión a internet la primera vez.
+1. **File → Open…** y elige **esta carpeta** (`costostock-backend`). Acepta "Trust Project".
+2. Espera la sincronización de Gradle. Aparecen `ms-auth`, `ms-productos`, `ms-usuarios` y `ms-voucher` en la pestaña Gradle. La primera vez se descargan Gradle 8.10.2, las librerías y la JDK 17 si no la tienes.
+3. **Gradle JVM:** en **Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JVM**, elige 17 o 21. Con 24 o 25, Gradle 8.10.2 no sincroniza.
+4. **Ejecuta los microservicios:**
+   - Elige **ms-auth** arriba a la derecha y presiona ▶. Luego elige **ms-productos** y presiona ▶, y lo mismo con **ms-voucher** (esa configuración ya trae `SPRING_PROFILES_ACTIVE=dev`). Cada uno abre su pestaña en la consola.
+   - Si una configuración aparece con error, abre el `Application.kt` de ese microservicio y usa el ▶ verde junto a `fun main`.
+   - Otra opción: en la pestaña Gradle, `ms-auth` → Tasks → application → **bootRun**, y lo mismo en `ms-productos` (con `ms-voucher` hay que definir además `SPRING_PROFILES_ACTIVE=dev`).
+5. **Comprueba que arrancaron:** en la consola deben aparecer `Started AuthServiceApplicationKt` (puerto 8081), `Started ProductosApplicationKt` (puerto 8082) y `Started VoucherServiceApplicationKt` (puerto 8084).
 
-1. **File > Open…** y elige la carpeta `auth-service` (la que contiene `build.gradle.kts`). Acepta "Trust Project".
-2. Espera a que termine la sincronización de Gradle (barra de progreso abajo a la derecha). La primera vez descarga
-   Gradle 8.10.2, las dependencias y, si no tienes una, la JDK 17.
-3. Ejecuta con **uno** de estos métodos:
-   - Selecciona la configuración **AuthService** (arriba a la derecha) y pulsa ▶ Run, o
-   - Abre `Application.kt` y pulsa el ▶ verde junto a `fun main`.
-4. Cuando veas `Started AuthServiceApplicationKt`, el servicio está en **http://localhost:8081**.
-5. Prueba los endpoints abriendo `requests.http` y pulsando ▶ en cada petición (o usa `curl`, más abajo).
-6. Para correr los tests: clic derecho sobre `src/test` > **Run Tests**.
+Cada microservicio también se puede abrir solo (**File → Open…** → `ms-auth` o `ms-productos`).
 
-Por defecto corre con el **perfil `dev`**: ya trae una clave de token de desarrollo y un admin
-(`admin@costostock.cl` / `Admin12345`), así no necesitas configurar nada. Los datos se guardan en `./data` (H2).
-Al arrancar verás un aviso en consola recordándote que es el perfil de desarrollo.
+## Probar
 
-Si la configuración **AuthService** aparece con error, usa el método del ▶ junto a `main`; es equivalente.
-Si Gradle se queja de la JDK: **File > Project Structure > SDK** y elige una JDK 17 o 21.
+- **Pruebas automáticas:** en cada microservicio, clic derecho sobre `src/test` → **Run Tests**.
+- **A mano:** abre el `requests.http` de cada microservicio y presiona ▶ en cada petición, en orden. Esto necesita el cliente HTTP de IntelliJ Ultimate, gratis con la licencia de estudiante; también puedes usar Postman.
+  - `ms-productos/requests.http` recorre todo el flujo: el admin aprueba a un vendedor, el vendedor hace el CRUD, y un cliente intenta entrar y recibe **403**.
+- **Desde el celular:** el PC y el celular deben estar en la misma WiFi.
+  1. En el PC ejecuta `ipconfig` y copia la IPv4.
+  2. En el navegador del celular abre `http://ESA-IP:8081/api/auth/me` y `http://ESA-IP:8082/api/productos`.
+  3. Los dos deben responder `{"error":"Falta el token"}`.
 
-### Producción
+  Si no cargan, permite Java en el Firewall de Windows (redes privadas). En WiFi de universidades o de invitados, usa el hotspot del celular.
 
-```bash
-export SPRING_PROFILES_ACTIVE=prod
-export AUTH_TOKEN_KEY=$(openssl rand -base64 32)   # obligatoria; si cambia, se invalidan los tokens
-export ADMIN_EMAIL=admin@tudominio.cl
-export ADMIN_PASSWORD='una-clave-larga-y-unica'
-export DB_URL=jdbc:postgresql://host:5432/auth DB_USER=... DB_PASSWORD=...
-```
+Los datos se guardan en la carpeta `data/` de cada microservicio (base H2). Para empezar de cero, detén el servicio y borra esa carpeta.
 
-Fuera del perfil `dev` el servicio no arranca si falta `AUTH_TOKEN_KEY`. En IntelliJ puedes definir estas variables en
-**Run > Edit Configurations > Environment variables**.
+## ms-voucher y el modo demostración
 
-Nota: el repositorio no incluye `gradlew` (el jar del wrapper es un binario); IntelliJ no lo necesita.
-Si quieres usar Gradle desde la terminal, ejecuta una vez `gradle wrapper` con Gradle instalado.
+`ms-voucher` corre en el puerto **8084** (el 8082 es de `ms-productos`). Valida la sesión llamando a `GET /api/auth/me` de `ms-auth` (8081), así que `ms-auth` debe estar levantado cuando se usa un Bearer token.
 
-## Endpoints
+Mientras la app Android conserve el inicio de sesión local, la cuenta se identifica con el encabezado `X-Demo-Account`, que solo se acepta con el perfil `dev`. La configuración **ms-voucher** de IntelliJ ya lo trae activado; sin ese perfil el servicio exige `Authorization: Bearer <accessToken>`. Más detalle en [`ms-voucher/README.md`](ms-voucher/README.md).
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| POST | `/api/auth/register` | Crea cuenta. CLIENTE queda aprobada; VENDEDOR queda PENDIENTE y exige `ficha` |
-| POST | `/api/auth/login` | Devuelve `accessToken` + `refreshToken` |
-| POST | `/api/auth/refresh` | Rota el refresh token y emite tokens nuevos |
-| POST | `/api/auth/logout` | Revoca el refresh token |
-| GET | `/api/auth/me` | Datos del usuario (requiere `Authorization: Bearer …`) |
-| POST | `/api/auth/change-password` | Cambia clave e invalida las sesiones anteriores |
-| GET | `/api/admin/requests` | Solicitudes pendientes (ADMINISTRADOR) |
-| PATCH | `/api/admin/users/{id}/status` | `{"status":"APROBADA"}` o `"RECHAZADA"` (ADMINISTRADOR) |
+Desde el emulador de Android, la dirección es `http://10.0.2.2:8084/`. En un teléfono físico, cambia `10.0.2.2` por la IPv4 del computador y permite el puerto 8084 en el firewall.
 
-```bash
-curl -X POST localhost:8081/api/auth/register -H 'Content-Type: application/json' \
-  -d '{"correo":"ana@mail.cl","password":"clave1234","nombre":"Ana","telefono":"+56 9 1111 2222"}'
+## Agregar otro microservicio
 
-curl -X POST localhost:8081/api/auth/login -H 'Content-Type: application/json' \
-  -d '{"correo":"ana@mail.cl","password":"clave1234"}'
-
-curl localhost:8081/api/auth/me -H "Authorization: Bearer <accessToken>"
-```
-
-## Integración con la app Android
-
-- Desde el emulador, el host es `http://10.0.2.2:8081`.
-- Guarda los tokens en DataStore o EncryptedSharedPreferences, nunca en texto plano.
-- Si una llamada devuelve 401, llama a `/refresh` una vez y reintenta; si también falla, manda al login.
-- Si otro microservicio necesita validar el token, tiene que compartir la clave `AUTH_TOKEN_KEY`
-  (o validar llamando a `/me`). Para evitar compartir secretos, el siguiente paso sería pasar a firma asimétrica (RS256/EdDSA).
-
-## Pendiente antes de producción
-
-- HTTPS obligatorio (el token viaja en cada request).
-- Rate limiting en `/login` y `/register` contra fuerza bruta.
-- Validar formato de RUT y de los campos de la ficha.
-- Limpieza periódica de refresh tokens expirados.
-
-## Pruebas
-
-```bash
-./gradlew test                 # corre todas las pruebas y genera el reporte de cobertura
-# reporte HTML: build/reports/jacoco/test/html/index.html
-```
-
-| Archivo | Tipo | Qué cubre |
-|---|---|---|
-| `TokenServiceTest` | Unitaria (sin Spring) | Validación de la clave, JWE crear/parsear, token expirado / alterado / otra clave / emisor o rol inválido, refresh aleatorio, SHA-256 |
-| `AuthServiceTest` | Unitaria (MockK) | Registro, login, refresh (rotación, reutilización, expirado), logout, `me`, cambio de clave y acciones de admin, con repositorios mockeados |
-| `DtoValidationTest` | Unitaria | Anotaciones de validación de los DTOs (límites de `password`, cascada en `ficha`, etc.) |
-| `ConfigTest` | Unitaria | `AdminSeeder`, valores por defecto de `AuthProperties`, BCrypt |
-| `ApiExceptionHandlerTest` | Unitaria | Mapeo de excepciones a 400 / 409 / status propio |
-| `AuthFlowTest` | Integración (MockMvc + H2) | Flujos felices de extremo a extremo |
-| `AuthEdgeCasesTest` | Integración (MockMvc + H2) | Validaciones 400, headers inválidos, refresh expirado, logout, rechazo de cuentas, reglas de admin |
-
+1. Copia `ms-productos` con otro nombre (ej: `ms-ventas`) y cambia lo siguiente:
+   - en `settings.gradle.kts` de la copia: `rootProject.name`;
+   - en `application.yml`: el puerto (8085, 8086…), `spring.application.name` y el nombre del archivo de la base;
+   - el paquete `cl.costostock.productos`.
+2. Agrégalo en el `settings.gradle.kts` de esta carpeta: `includeBuild("ms-ventas")`.
+3. `Security.kt` ya trae la lectura del token y el control de roles. Cambia `ROLES_PERMITIDOS` y las rutas en `WebConfig` según lo que necesite tu microservicio.
