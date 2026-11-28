@@ -1,0 +1,58 @@
+### 1) Crear un voucher en modo desarrollo
+POST http://localhost:8084/api/vouchers
+Content-Type: application/json
+X-Demo-Account: cliente@costostock.cl
+
+{
+  "buyerName": "Ana Compradora",
+  "buyerEmail": "ana@correo.cl",
+  "buyerPhone": "+56 9 1234 5678",
+  "items": [
+    {
+      "title": "Pack Yogur Batido 12x120g",
+      "storeName": "Supermercado Central Valparaíso",
+      "address": "Av. Pedro Montt 1820",
+      "pickupHours": "10:00 a 18:00",
+      "quantity": 2,
+      "unitPrice": 1990
+    },
+    {
+      "title": "Caja Galletas Avena & Miel 400g",
+      "storeName": "EcoMarket Viña del Mar",
+      "address": "Calle Valparaíso 650",
+      "pickupHours": "09:00 a 19:00",
+      "quantity": 1,
+      "unitPrice": 1290
+    }
+  ]
+}
+
+### 2) Obtener los vouchers de una cuenta (modo desarrollo)
+GET http://localhost:8084/api/vouchers/mine
+X-Demo-Account: cliente@costostock.cl
+
+### 3) Obtener un voucher específico (reemplazar el código)
+GET http://localhost:8084/api/vouchers/CS-ABCDEF1234
+X-Demo-Account: cliente@costostock.cl
+
+### 4) Crear voucher usando el token del Auth Service (modo producción)
+# Reemplazar <ACCESS_TOKEN> por accessToken devuelto por POST http://localhost:8081/api/auth/login
+POST http://localhost:8084/api/vouchers
+Authorization: Bearer <ACCESS_TOKEN>
+Content-Type: application/json
+
+{
+  "buyerName": "Ana Compradora",
+  "buyerEmail": "ana@correo.cl",
+  "buyerPhone": "+56 9 1234 5678",
+  "items": [
+    {
+      "title": "Pack Yogur Batido 12x120g",
+      "storeName": "Supermercado Central Valparaíso",
+      "address": "Av. Pedro Montt 1820",
+      "pickupHours": "10:00 a 18:00",
+      "quantity": 2,
+      "unitPrice": 1990
+    }
+  ]
+}
